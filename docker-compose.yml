@@ -1,0 +1,30 @@
+# Lancer toute l'application : docker compose up --build
+#   API   : http://localhost:8000/docs
+#   Front : http://localhost:8501
+services:
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: agritech-api:local
+    ports:
+      - "8000:8000"
+    volumes:
+      # Le modèle exporté par src/train.py est chargé au démarrage, il n'est pas copié dans l'image.
+      - ./models:/models:ro
+    restart: unless-stopped
+
+  front:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: agritech-front:local
+    ports:
+      - "8501:8501"
+    environment:
+      # Entre conteneurs, on joint l'API par le nom du service, pas par localhost
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

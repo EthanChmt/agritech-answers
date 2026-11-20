@@ -1,0 +1,9 @@
+
+*
+!api/
+!frontend/
+
+# Même dans ces dossiers :
+**/__pycache__
+**/*.pyc
+**/.pytest_cache

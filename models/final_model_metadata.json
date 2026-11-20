@@ -1,0 +1,31 @@
+{
+  "selected_model": "ridge",
+  "best_params": {
+    "alpha": 0.29777512170763604
+  },
+  "cv_rmse": 0.49891622717565315,
+  "test_rmse": 0.49927101716129657,
+  "test_mae": 0.3983385778061268,
+  "test_r2": 0.9132337184593076,
+  "crop_spread_mean": 0.002841938615242916,
+  "n_train": 799815,
+  "n_test": 199954,
+  "seed": 42,
+  "features": [
+    "Rainfall_mm",
+    "Temperature_Celsius",
+    "Days_to_Harvest",
+    "Fertilizer_Used",
+    "Irrigation_Used",
+    "Region",
+    "Soil_Type",
+    "Crop",
+    "Weather_Condition"
+  ],
+  "mlflow_run_id": "f45cb0d134724d8585ca891d22d10c5c",
+  "registry_name": "crop-yield-regressor",
+  "registry_version": 2,
+  "sklearn_version": "1.9.1",
+  "python_version": "3.11.9",
+  "exported_at": "2026-11-20T11:32:02+00:00"
+}
