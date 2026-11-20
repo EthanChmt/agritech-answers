@@ -1,12 +1,13 @@
 import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
 import joblib
 import pandas as pd
+import sklearn
 from fastapi import Depends, FastAPI, HTTPException
 
 from api.schemas import (
@@ -34,6 +35,7 @@ app = FastAPI(
 class ModelArtifacts:
     pipeline: object
     rmse: float
+    metadata: dict = field(default_factory=dict)
 
 
 @lru_cache(maxsize=1)
@@ -44,10 +46,16 @@ def load_artifacts() -> ModelArtifacts | None:
     except Exception:
         logger.exception("Chargement du modèle impossible : %s", MODEL_PATH)
         return None
-    rmse = DEFAULT_RMSE
+    metadata = {}
     if METADATA_PATH.exists():
-        rmse = float(json.loads(METADATA_PATH.read_text(encoding="utf-8")).get("test_rmse", DEFAULT_RMSE))
-    return ModelArtifacts(pipeline=pipeline, rmse=rmse)
+        metadata = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
+    trained_with = metadata.get("sklearn_version")
+    if trained_with and trained_with != sklearn.__version__:
+        logger.warning(
+            "Le modèle a été entraîné avec scikit-learn %s, l'API utilise %s : les prédictions peuvent être faussées.",
+            trained_with, sklearn.__version__,
+        )
+    return ModelArtifacts(pipeline=pipeline, rmse=float(metadata.get("test_rmse", DEFAULT_RMSE)), metadata=metadata)
 
 
 def get_artifacts() -> ModelArtifacts:
