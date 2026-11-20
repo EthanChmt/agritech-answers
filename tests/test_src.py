@@ -115,3 +115,24 @@ class TestSelectModel:
 
     def test_picks_best_model_when_gap_exceeds_tolerance(self):
         assert select_model({"ridge": 0.60, "hist-gradient-boosting": 0.50}) == "hist-gradient-boosting"
+
+class TestExport:
+    def test_export_writes_loadable_model_and_metadata(self, tmp_path):
+        import json
+
+        import joblib
+        import sklearn
+
+        from src.export import export_champion
+
+        X_train, X_test, y_train, _ = split(synthetic_frame())
+        pipe = build_pipeline("ridge", {"alpha": 2.0}).fit(X_train, y_train)
+
+        model_path, metadata_path = export_champion(pipe, {"selected_model": "ridge", "test_rmse": 0.5}, tmp_path / "out")
+
+        assert model_path.name == "final_model.joblib" and metadata_path.name == "final_model_metadata.json"
+        np.testing.assert_allclose(joblib.load(model_path).predict(X_test), pipe.predict(X_test))
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        assert metadata["test_rmse"] == 0.5
+        assert metadata["sklearn_version"] == sklearn.__version__
+        assert {"python_version", "exported_at"} <= set(metadata)

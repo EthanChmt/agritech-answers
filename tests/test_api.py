@@ -130,3 +130,28 @@ class TestBuildFrame:
         frame = build_frame(ContextRequest(**VALID_CONTEXT), ["Wheat"])
         assert frame.loc[0, "Fertilizer_Used"] == 1
         assert frame.loc[0, "Irrigation_Used"] == 1
+
+def test_version_mismatch_is_logged(tmp_path, monkeypatch, caplog):
+    """Un modèle entraîné avec une autre version de scikit-learn doit déclencher un avertissement."""
+    import json
+
+    import joblib
+
+    from api import main
+    from src.pipeline import build_pipeline
+    from tests.test_src import synthetic_frame
+    from src.data import split
+
+    X_train, _, y_train, _ = split(synthetic_frame(500))
+    joblib.dump(build_pipeline("ridge").fit(X_train, y_train), tmp_path / "m.joblib")
+    (tmp_path / "m.json").write_text(json.dumps({"test_rmse": 0.4, "sklearn_version": "0.0.1"}), encoding="utf-8")
+    monkeypatch.setattr(main, "MODEL_PATH", tmp_path / "m.joblib")
+    monkeypatch.setattr(main, "METADATA_PATH", tmp_path / "m.json")
+    main.load_artifacts.cache_clear()
+    try:
+        with caplog.at_level("WARNING", logger="crop-yield-api"):
+            artifacts = main.load_artifacts()
+        assert artifacts.rmse == 0.4
+        assert "scikit-learn" in caplog.text
+    finally:
+        main.load_artifacts.cache_clear()

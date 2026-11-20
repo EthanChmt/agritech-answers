@@ -19,6 +19,11 @@ CROPS = ["Barley", "Cotton", "Maize", "Rice", "Soybean", "Wheat"]
 SEED = 42
 TEST_SIZE = 0.2
 
+# --- Export du champion (artefact portable chargé par l'API au démarrage)
+EXPORT_DIR = PROJECT_ROOT / "models"
+MODEL_FILENAME = "final_model.joblib"
+METADATA_FILENAME = "final_model_metadata.json"
+
 # --- MLflow
 TRACKING_URI = f"sqlite:///{(PROJECT_ROOT / 'mlflow.db').as_posix()}"
 ARTIFACT_ROOT = PROJECT_ROOT / "mlruns"

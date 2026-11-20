@@ -6,20 +6,24 @@ __pycache__/
 .ruff_cache/
 .ipynb_checkpoints/
 
-# Données brutes (on versionnera uniquement le code ou un échantillon si nécessaire)
-data/raw/*
-!data/raw/.gitkeep
+# Données (reconstructibles ou fournies à part)
+data/
 
 # Tracking MLflow local
 mlruns/
 mlartifacts/
 mlflow.db
 
+# Modèle : seul l'export de src/train.py (quelques Ko) est versionné, pour qu'un clone propre démarre
+models/*
+!models/final_model.joblib
+!models/final_model_metadata.json
+
+# Livrables lourds (figures, captures) : gardés hors du dépôt
+docs/
+reports/
+
 # Variables d'environnement et OS
 .env
 .DS_Store
 Thumbs.db
-data/
-docs/
-models/
-reports/

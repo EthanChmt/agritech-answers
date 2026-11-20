@@ -1,0 +1,104 @@
+name: CI/CD
+
+# Déclencheurs : chaque push sur main ou sur une branche feature/*, et chaque Pull Request vers main.
+# Le déploiement (job 3) ne tourne que sur un push sur main.
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Une nouvelle exécution annule la précédente sur la même branche
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1) Qualité : lint + tests. Si pytest échoue, le run passe au rouge et les jobs suivants ne démarrent pas.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Installer les dépendances (versions du uv.lock)
+        run: uv sync --frozen
+
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
+      - name: Tests unitaires et d'intégration
+        run: uv run pytest -v
+
+  # 2) Build des deux images + test de bout en bout avec docker compose
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construire les images (API et front)
+        run: docker compose build
+
+      - name: Démarrer l'application (attend les HEALTHCHECK, donc le modèle chargé)
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Test de fumée sur l'API et le front
+        run: |
+          curl -fsS http://localhost:8000/health
+          curl -fsS -X POST http://localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"rainfall_mm": 600, "temperature_celsius": 27, "fertilizer_used": true, "irrigation_used": true, "crop": "Wheat"}'
+          curl -fsS http://localhost:8501/_stcore/health
+
+      - name: Logs des conteneurs (en cas d'échec)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Arrêter l'application
+        if: always()
+        run: docker compose down -v
+
+  # 3) Publication des images sur Docker Hub (uniquement sur main)
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Secrets à créer dans GitHub : Settings > Secrets and variables > Actions
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publier l'image de l'API
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: api/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/agritech-api:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/agritech-api:${{ github.sha }}
+
+      - name: Publier l'image du front
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/agritech-front:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/agritech-front:${{ github.sha }}

@@ -8,6 +8,7 @@ Usage :
 import argparse
 import logging
 import time
+from pathlib import Path
 
 import mlflow
 import mlflow.sklearn
@@ -21,6 +22,7 @@ from sklearn.model_selection import KFold
 from src import config
 from src.data import load_clean, split
 from src.evaluate import crop_effect, evaluate, rmse
+from src.export import export_champion
 from src.pipeline import build_pipeline
 
 logger = logging.getLogger("train")
@@ -170,6 +172,8 @@ def main(argv=None) -> dict:
     p.add_argument("--tracking-uri", default=config.TRACKING_URI)
     p.add_argument("--experiment", default=config.EXPERIMENT_NAME)
     p.add_argument("--no-register", action="store_true", help="Ne pas enregistrer le champion dans le registry.")
+    p.add_argument("--no-export", action="store_true", help="Ne pas écrire final_model.joblib et ses métadonnées.")
+    p.add_argument("--export-dir", type=Path, default=config.EXPORT_DIR, help="Dossier de l'export du champion.")
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -180,7 +184,7 @@ def main(argv=None) -> dict:
     df = load_clean()
     if args.max_rows:
         df = df.sample(min(args.max_rows, len(df)), random_state=config.SEED)
-    X_train, X_test, y_train, y_test = data = split(df)
+    X_train, X_test, y_train, _ = data = split(df)
     X_tune = X_train.sample(min(args.tune_sample, len(X_train)), random_state=config.SEED)
     y_tune = y_train.loc[X_tune.index]
     logger.info("Train %s | test %s | recherche %s lignes", f"{len(X_train):,}", f"{len(X_test):,}", f"{len(X_tune):,}")
@@ -205,9 +209,33 @@ def main(argv=None) -> dict:
     spread_mean = float((by_crop.max(axis=1) - by_crop.min(axis=1)).mean())
     logger.info("Écart moyen entre cultures : %.4f t/ha (RMSE du modèle : %.3f t/ha)", spread_mean, result["test_rmse"])
 
+    version = None
     if not args.no_register:
         version = register_champion(result, selected, best_cv[selected], spread_mean)
         logger.info("Enregistré : models:/%s@%s (version %s)", config.REGISTRY_NAME, config.CHAMPION_ALIAS, version)
+
+    if not args.no_export:
+        model_path, metadata_path = export_champion(
+            pipe,
+            {
+                "selected_model": selected,
+                "best_params": studies[selected].best_params,
+                "cv_rmse": best_cv[selected],
+                "test_rmse": result["test_rmse"],
+                "test_mae": result["test_mae"],
+                "test_r2": result["test_r2"],
+                "crop_spread_mean": spread_mean,
+                "n_train": len(X_train),
+                "n_test": len(X_test),
+                "seed": config.SEED,
+                "features": config.FEATURES,
+                "mlflow_run_id": result["run_id"],
+                "registry_name": config.REGISTRY_NAME,
+                "registry_version": version,
+            },
+            args.export_dir,
+        )
+        logger.info("Export du champion : %s et %s", model_path, metadata_path)
     return {"selected": selected, **result, "crop_spread_mean": spread_mean}
 
 
